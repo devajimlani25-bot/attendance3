@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>School Attendance Report</title>
+<style>
+:root{--purple:#7030a0;--peach:#f8cbad;--peach2:#fce4d6;--ink:#1c1c1c;--bg:#eceff3;--P:#c6e0b4;--A:#f4b6b0}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Calibri,"Segoe UI",system-ui,sans-serif}
+header{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 20px;background:#fff;border-bottom:1px solid #cfd5de}
+header b{font:700 1.1rem Cambria,Georgia,serif;color:var(--purple)}
+main{max-width:900px;margin:0 auto;padding:20px 14px}
+h2{font:700 1.4rem Cambria,Georgia,serif;color:var(--purple);margin:.2em 0 .5em}
+.card{background:#fff;border:1px solid #cfd5de;border-radius:10px;padding:16px;margin-bottom:14px}
+input,select,button{font:inherit;padding:8px 12px;border:1px solid #b9c1ce;border-radius:6px;background:#fff;color:var(--ink)}
+button{cursor:pointer;font-weight:600}button.primary{background:var(--purple);border-color:var(--purple);color:#fff}
+button.link{border:0;background:none;color:var(--purple);padding:4px 6px}button.danger{color:#b3261e;border-color:#b3261e}
+:focus-visible{outline:3px solid var(--purple);outline-offset:2px}
+form{display:grid;gap:10px;max-width:340px}label{display:grid;gap:3px;font-weight:600;font-size:.92rem}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+.seg button{border-radius:0}.seg button:first-child{border-radius:6px 0 0 6px}.seg button:last-child{border-radius:0 6px 6px 0}.seg button.on{background:var(--peach);border-color:#d9a07c}
+.err{color:#b3261e;min-height:1.3em;margin:0}
+/* the report sheet */
+.paper{background:#fff;border:1px solid #cfd5de;padding:26px 22px;margin-bottom:18px;overflow-x:auto}
+.title{font:400 2rem Cambria,Georgia,serif;color:var(--purple);text-align:center;text-transform:uppercase;margin:6px 0 20px}
+table{border-collapse:collapse;width:100%}
+.meta{max-width:620px;margin:0 auto 18px;table-layout:fixed}
+.meta td{background:var(--peach);border:1px solid #222;padding:3px 8px;text-transform:uppercase}
+.meta input{text-transform:none;border:0;border-bottom:1px solid #8a5a3c;border-radius:0;background:transparent;padding:2px 4px;width:55%}
+.legend{text-align:right;margin:0 auto 4px;max-width:620px;min-width:560px}.legend span{margin-left:28px}
+.grid{min-width:560px;max-width:620px;margin:0 auto;table-layout:fixed}
+.grid th{background:var(--peach);border:1px solid #222;font-weight:400;font-size:1.05rem;padding:4px}
+.grid td{border:1px solid #222;padding:2px;text-align:center;height:34px}
+.grid th:first-child,.grid td:first-child{width:44px}.grid th:nth-child(2){width:26%}
+.no{background:var(--peach2);font-size:.8rem;text-align:left!important;padding-left:5px!important}
+.grid input.nm{width:100%;border:0;border-radius:0;background:var(--peach2);padding:5px 6px}
+.nm-ro{background:var(--peach2);display:block;padding:5px 6px;text-align:left}
+.mk{width:100%;height:100%;min-height:28px;border:0;border-radius:0;background:var(--peach2);font-weight:700;padding:0}
+.mk[data-v=P]{background:var(--P)}.mk[data-v=A]{background:var(--A)}
+.bar{background:var(--peach2);min-width:560px;max-width:620px;margin:0 auto;padding:6px 10px;display:flex;justify-content:space-between;font-weight:600}
+.x{border:0;background:none;color:#b3261e;padding:0 4px}
+#toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#222;color:#fff;padding:8px 16px;border-radius:6px;opacity:0;pointer-events:none;transition:opacity .2s}#toast.show{opacity:1}
+@media print{header,.noprint,.x,#toast{display:none!important}body{background:#fff}.paper{border:0;padding:0}main{max-width:none}}
+</style>
+</head>
+<body>
+<header><b>School Attendance</b><span id="who"></span></header>
+<div id="warn" role="alert" style="background:#fff3cd;padding:0 14px;text-align:center;font-size:.9rem"></div><main id="app"></main><div id="toast" role="status"></div>
+<datalist id="studs"></datalist>
+<script>
+const store=(()=>{let ok=false;try{localStorage.setItem('_t','1');localStorage.removeItem('_t');ok=true}catch{}
+ let mem={};try{mem=JSON.parse(window.name||'{}')||{}}catch{}
+ const flush=()=>{try{window.name=JSON.stringify(mem)}catch{}};
+ return{ok,get:k=>ok?localStorage.getItem(k):(k in mem?mem[k]:null),set:(k,v)=>{ok?localStorage.setItem(k,v):(mem[k]=v,flush())},del:k=>{ok?localStorage.removeItem(k):(delete mem[k],flush())}}})();
+if(!store.ok)document.addEventListener('DOMContentLoaded',()=>{const w=document.getElementById('warn');if(w)w.textContent='This viewer blocks saving, so your data lasts only while this tab stays open. Open the page in Chrome or Safari to keep it, or use Save backup.'});
+const KEY='attendance_db_v1',SES='attendance_session',DAYS=[['mon','MON.'],['tue','Tues.'],['wed','WED.'],['thu','Thurs.'],['fri','FRI.'],['sat','SAT.']];
+const load=()=>{try{return JSON.parse(store.get(KEY))||{users:[],sheets:[]}}catch{return{users:[],sheets:[]}}};
+let db=load(),me=null;
+const save=()=>store.set(KEY,JSON.stringify(db));
+const saveBackup=()=>{const a=el('a',{href:URL.createObjectURL(new Blob([JSON.stringify(load(),null,2)],{type:'application/json'})),download:'attendance-backup.json'});document.body.append(a);a.click();a.remove()};
+const loadBackup=async f=>{try{const j=JSON.parse(await f.text());if(!Array.isArray(j.users)||!Array.isArray(j.sheets))throw 0;if(!confirm('Load this backup? It replaces the data on this device.'))return;store.set(KEY,JSON.stringify(j));boot();toast('Backup loaded. You can log in now.')}catch{toast('That is not a valid backup file.')}};
+const mut=fn=>{db=load();const r=fn();save();return r};
+const uid=()=>Math.random().toString(36).slice(2,10);
+const hashPw=async(u,p)=>{const d=new TextEncoder().encode(u+':'+p);return (window.crypto&&crypto.subtle)?[...new Uint8Array(await crypto.subtle.digest('SHA-256',d))].map(b=>b.toString(16).padStart(2,'0')).join(''):'x'+btoa(unescape(encodeURIComponent(u+':'+p)))};
+const el=(t,a={},...k)=>{const e=document.createElement(t);for(const[n,v]of Object.entries(a))n.startsWith('on')?e.addEventListener(n.slice(2),v):n==='class'?e.className=v:e.setAttribute(n,v);e.append(...k.flat().filter(x=>x!=null&&x!==false));return e};
+const toast=m=>{const t=document.getElementById('toast');t.textContent=m;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2200)};
+const app=document.getElementById('app'),show=(...n)=>app.replaceChildren(...n.flat().filter(x=>x!=null&&x!==false));
+const monday=()=>{const d=new Date();d.setDate(d.getDate()-((d.getDay()+6)%7));return d.toLocaleDateString('en-CA')};
+const fmt=w=>w?new Date(w+'T00:00').toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}):'';
+const norm=s=>(s||'').trim().toLowerCase().replace(/\s+/g,' ');
+
+function boot(){db=load();me=db.users.find(u=>u.id===store.get(SES))||null;
+ const w=document.getElementById('who');w.replaceChildren();
+ document.getElementById('studs').replaceChildren(...db.users.filter(u=>u.role==='student').map(u=>el('option',{value:u.name})));
+ if(!me)return authView();
+ w.append(`${me.name} (${me.role}) `,me.role==='teacher'&&el('button',{class:'link',onclick:saveBackup},'Save backup'),el('button',{class:'link',onclick:()=>{store.del(SES);boot()}},'Log out'));
+ me.role==='teacher'?teacherHome():studentHome()}
+
+function authView(role='teacher',mode='login'){
+ const err=el('p',{class:'err',role:'alert'});
+ const form=el('form',{onsubmit:async e=>{e.preventDefault();err.textContent='';
+  const f=Object.fromEntries(new FormData(form)),un=(f.username||'').trim().toLowerCase();
+  try{
+   if(mode==='signup'){
+    if(!f.name.trim())throw'Enter your full name.';
+    if(!/^[a-z0-9_.]{3,20}$/.test(un))throw'Username: 3-20 letters, numbers, dots or underscores.';
+    if(f.password.length<6)throw'Password must be at least 6 characters.';
+    if(db.users.some(u=>u.username===un))throw'That username is taken.';
+    const u={id:uid(),role,name:f.name.trim(),username:un,pw:await hashPw(un,f.password)};
+    mut(()=>db.users.push(u));store.set(SES,u.id);
+   }else{
+    const u=load().users.find(u=>u.username===un);
+    if(!u||u.pw!==await hashPw(un,f.password))throw'Wrong username or password.';
+    if(u.role!==role)throw`That account is a ${u.role}. Switch to ${u.role} above.`;
+    store.set(SES,u.id);
+   }boot()}catch(x){err.textContent=String(x)}}},
+  mode==='signup'&&el('label',{},'Full name',el('input',{name:'name',required:'',autocomplete:'name'})),
+  el('label',{},'Username',el('input',{name:'username',required:'',autocomplete:'username',autocapitalize:'none'})),
+  el('label',{},'Password',el('input',{name:'password',type:'password',required:'',autocomplete:mode==='login'?'current-password':'new-password'})),
+  err,el('button',{class:'primary'},mode==='login'?'Log in':'Create account'));
+ const seg=(items,cur,fn)=>el('div',{class:'row seg'},items.map(([v,t])=>el('button',{type:'button',class:cur===v?'on':'',onclick:()=>fn(v)},t)));
+ show(el('div',{class:'card',style:'max-width:400px;margin:20px auto'},el('h2',{},'School Attendance Report'),
+  seg([['teacher','Teacher'],['student','Student']],role,r=>authView(r,mode)),
+  seg([['login','Log in'],['signup','Sign up']],mode,m=>authView(role,m)),form,el('label',{style:'margin-top:12px;font-size:.9rem'},'Have a backup file? Load it',el('input',{type:'file',accept:'.json,application/json',onchange:e=>e.target.files[0]&&loadBackup(e.target.files[0])})),
+  el('p',{style:'font-size:.85rem;margin:12px 0 0'},el('a',{href:'admin.html'},'Admin'))))}
+
+/* ---------- the report table (matches the paper form) ---------- */
+function report(s,edit,rows=s.rows){
+ const set=(k,v)=>mut(()=>{db.sheets.find(x=>x.id===s.id)[k]=v});
+ const meta=(label,k,type='text')=>el('td',{},label+' ',edit?el('input',{type,value:s[k]||'','aria-label':label,onchange:e=>{set(k,e.target.value)}}):el('span',{style:'text-transform:none'},k==='week'?fmt(s[k]):s[k]));
+ const bar=el('div',{class:'bar'});
+ const tally=()=>{let p=0,a=0;rows.forEach(r=>DAYS.forEach(([d])=>{r.marks[d]==='P'&&p++;r.marks[d]==='A'&&a++}));bar.replaceChildren(el('span',{},`Present: ${p}`),el('span',{},`Absent: ${a}`))};
+ const body=el('tbody');
+ const drawRows=()=>{body.replaceChildren(...rows.map((r,i)=>el('tr',{},
+  el('td',{class:'no'},String(edit?i+1:s.rows.indexOf(r)+1),edit&&el('button',{class:'x','aria-label':'Remove row',onclick:()=>{if(r.name&&!confirm(`Remove ${r.name}?`))return;mut(()=>{const t=db.sheets.find(x=>x.id===s.id);t.rows=t.rows.filter(x=>x.id!==r.id)});s.rows=s.rows.filter(x=>x.id!==r.id);rows=s.rows;drawRows();tally()}},'×')),
+  el('td',{},edit?el('input',{class:'nm',list:'studs',value:r.name,'aria-label':`Name for row ${i+1}`,onchange:e=>{r.name=e.target.value;mut(()=>{db.sheets.find(x=>x.id===s.id).rows.find(x=>x.id===r.id).name=r.name})}}):el('span',{class:'nm-ro'},r.name)),
+  DAYS.map(([d,l])=>{const b=el('button',{class:'mk','data-v':r.marks[d]||'','aria-label':`${r.name||'Row '+(i+1)} ${l}`,onclick:()=>{
+    const n={'':'P',P:'A',A:''}[r.marks[d]||''];n?r.marks[d]=n:delete r.marks[d];b.dataset.v=n;b.textContent=n;
+    mut(()=>{const t=db.sheets.find(x=>x.id===s.id).rows.find(x=>x.id===r.id);n?t.marks[d]=n:delete t.marks[d]});tally()}},r.marks[d]||'');
+   if(!edit)b.disabled=true;return el('td',{},b)}))))};
+ drawRows();tally();
+ return el('div',{class:'paper'},el('div',{class:'title'},'School attendance report'),
+  el('table',{class:'meta'},el('tr',{},meta('Class room:','classroom'),meta('Teacher name:','teacher')),el('tr',{},meta('Course:','course'),meta('Week of:','week','date'))),
+  el('div',{class:'legend'},el('span',{},'P= present'),el('span',{},'A=Absent')),
+  el('table',{class:'grid'},el('thead',{},el('tr',{},el('th',{},'NO'),el('th',{},'Name:'),DAYS.map(([,l])=>el('th',{},l)))),body),bar,
+  edit&&el('div',{class:'noprint',style:'margin-top:12px;text-align:center'},el('button',{onclick:()=>{const r={id:uid(),name:'',marks:{}};mut(()=>db.sheets.find(x=>x.id===s.id).rows.push(r));s.rows.push(r);rows=s.rows;drawRows();tally()}},'+ Add student row')))}
+
+/* ---------- teacher ---------- */
+function teacherHome(){
+ const mine=load().sheets.filter(s=>s.teacherId===me.id);
+ const f=el('form',{style:'max-width:none;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));align-items:end',onsubmit:e=>{e.preventDefault();
+  const s={id:uid(),teacherId:me.id,teacher:me.name,classroom:f.classroom.value.trim(),course:f.course.value.trim(),week:f.week.value,rows:Array.from({length:12},()=>({id:uid(),name:'',marks:{}}))};
+  mut(()=>db.sheets.push(s));sheetView(s.id)}},
+  el('label',{},'Class room',el('input',{name:'classroom',required:''})),el('label',{},'Course',el('input',{name:'course',required:''})),
+  el('label',{},'Week of (Monday)',el('input',{name:'week',type:'date',value:monday(),required:''})),el('button',{class:'primary'},'Create table'));
+ show(el('h2',{},'My attendance tables'),el('div',{class:'card'},f),
+  mine.length?mine.map(s=>el('div',{class:'card'},el('strong',{},`${s.course||'Untitled'} · ${s.classroom||'no room'}`),
+   el('div',{},`Week of ${fmt(s.week)} · ${s.rows.filter(r=>r.name.trim()).length} students`),el('div',{class:'row',style:'margin:10px 0 0'},
+   el('button',{class:'primary',onclick:()=>sheetView(s.id)},'Open'),
+   el('button',{onclick:()=>{const d=new Date(s.week+'T00:00');d.setDate(d.getDate()+7);const n={...s,id:uid(),week:d.toLocaleDateString('en-CA'),rows:s.rows.map(r=>({id:uid(),name:r.name,marks:{}}))};mut(()=>db.sheets.push(n));teacherHome();toast('Copied to next week')}},'Copy to next week'),
+   el('button',{class:'danger',onclick:()=>{if(confirm('Delete this table?')){mut(()=>{db.sheets=db.sheets.filter(x=>x.id!==s.id)});teacherHome()}}},'Delete')))):el('p',{},'Create your first table above. Type each student name, then tap a box to mark P or A.'))}
+function sheetView(id){
+ const s=load().sheets.find(x=>x.id===id);
+ show(el('div',{class:'row noprint'},el('button',{class:'link',onclick:teacherHome},'‹ All tables'),el('button',{onclick:()=>print()},'Print')),
+  report(s,true),el('p',{class:'noprint'},'Tap a box to cycle: P (present), A (absent), blank. Changes save automatically.'))}
+
+/* ---------- student ---------- */
+function studentHome(){
+ const mine=load().sheets.map(s=>({s,r:s.rows.filter(r=>norm(r.name)===norm(me.name))})).filter(x=>x.r.length);
+ let p=0,a=0;mine.forEach(({r})=>r.forEach(x=>DAYS.forEach(([d])=>{x.marks[d]==='P'&&p++;x.marks[d]==='A'&&a++})));
+ show(el('h2',{},'My attendance'),mine.length?el('div',{class:'card'},`Overall: ${p} present, ${a} absent`+(p+a?` (${Math.round(p/(p+a)*100)}% present)`:'')):null,
+  mine.length?mine.map(({s,r})=>report(s,false,r)):el('div',{class:'card'},`No attendance tables list "${me.name}" yet. Ask your teacher to add your name exactly as you signed up.`),
+  el('div',{class:'noprint'},el('button',{onclick:()=>print()},'Print')))}
+boot();
+</script>
+</body>
+</html>

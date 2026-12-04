@@ -1,0 +1,15 @@
+# Hosts the two pages in ./public on Cloudflare (free).
+#   npx wrangler deploy
+# Pages: /  (index.html: teacher and student login)   /admin  (admin.html)
+name = "school-attendance"
+compatibility_date = "2025-01-01"
+
+[assets]
+directory = "./public"
+
+# Later, when you add a Worker file for shared data across devices:
+# main = "src/index.js"
+# [[d1_databases]]
+# binding = "DB"
+# database_name = "attendance"
+# database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"

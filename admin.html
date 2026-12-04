@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Attendance admin</title>
+<style>
+:root{--purple:#7030a0;--peach:#f8cbad;--peach2:#fce4d6}
+*{box-sizing:border-box}body{margin:0;background:#eceff3;color:#1c1c1c;font:16px/1.45 Calibri,"Segoe UI",system-ui,sans-serif}
+header{display:flex;justify-content:space-between;align-items:center;padding:10px 20px;background:var(--purple);color:#fff}header b{font:700 1.1rem Cambria,Georgia,serif}header button,header a{color:#fff}
+main{max-width:940px;margin:0 auto;padding:20px 14px}h2{font:700 1.4rem Cambria,Georgia,serif;color:var(--purple);margin:.4em 0}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:16px}
+.stat{background:var(--peach);border:1px solid #222;padding:8px 14px}.stat b{display:block;font-size:1.9rem;line-height:1.1}
+.card{background:#fff;border:1px solid #cfd5de;border-radius:10px;padding:16px;margin-bottom:16px;overflow-x:auto}
+input,button{font:inherit;padding:7px 12px;border:1px solid #b9c1ce;border-radius:6px;background:#fff;color:inherit}button{cursor:pointer;font-weight:600}
+button.primary{background:var(--purple);border-color:var(--purple);color:#fff}button.danger{color:#b3261e;border-color:#b3261e}button.link{border:0;background:none;padding:4px 8px}
+:focus-visible{outline:3px solid var(--purple);outline-offset:2px}
+form{display:grid;gap:10px;max-width:320px}label{display:grid;gap:3px;font-weight:600}
+table{width:100%;border-collapse:collapse;min-width:520px}th{background:var(--peach);border:1px solid #222;text-align:left;padding:5px 8px;font-weight:600}td{border:1px solid #222;padding:5px 8px}
+.err{color:#b3261e;margin:0;min-height:1.3em}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+</style>
+</head>
+<body>
+<header><b>Attendance · Admin</b><span><a href="index.html">Back to app</a> <span id="out"></span></span></header>
+<div id="warn" role="alert" style="background:#fff3cd;padding:0 14px;text-align:center;font-size:.9rem"></div><main id="app"></main>
+<script>
+const store=(()=>{let ok=false;try{localStorage.setItem('_t','1');localStorage.removeItem('_t');ok=true}catch{}
+ let mem={};try{mem=JSON.parse(window.name||'{}')||{}}catch{}
+ const flush=()=>{try{window.name=JSON.stringify(mem)}catch{}};
+ return{ok,get:k=>ok?localStorage.getItem(k):(k in mem?mem[k]:null),set:(k,v)=>{ok?localStorage.setItem(k,v):(mem[k]=v,flush())},del:k=>{ok?localStorage.removeItem(k):(delete mem[k],flush())}}})();
+if(!store.ok)document.addEventListener('DOMContentLoaded',()=>{const w=document.getElementById('warn');if(w)w.textContent='This viewer blocks saving, so your data lasts only while this tab stays open. Open the page in Chrome or Safari to keep it, or use Save backup.'});
+const KEY='attendance_db_v1';let adminOk=false;
+const load=()=>{try{return JSON.parse(store.get(KEY))||{users:[],sheets:[]}}catch{return{users:[],sheets:[]}}};
+let db=load();const save=()=>store.set(KEY,JSON.stringify(db));const mut=fn=>{db=load();fn();save()};
+const hashPw=async p=>{const d=new TextEncoder().encode('admin:'+p);return (window.crypto&&crypto.subtle)?[...new Uint8Array(await crypto.subtle.digest('SHA-256',d))].map(b=>b.toString(16).padStart(2,'0')).join(''):'x'+btoa(unescape(encodeURIComponent(p)))};
+const hashUser=async(u,p)=>{const d=new TextEncoder().encode(u+':'+p);return (window.crypto&&crypto.subtle)?[...new Uint8Array(await crypto.subtle.digest('SHA-256',d))].map(b=>b.toString(16).padStart(2,'0')).join(''):'x'+btoa(unescape(encodeURIComponent(u+':'+p)))};
+const el=(t,a={},...k)=>{const e=document.createElement(t);for(const[n,v]of Object.entries(a))n.startsWith('on')?e.addEventListener(n.slice(2),v):n==='class'?e.className=v:e.setAttribute(n,v);e.append(...k.flat().filter(x=>x!=null&&x!==false));return e};
+const app=document.getElementById('app'),show=(...n)=>app.replaceChildren(...n.flat().filter(x=>x!=null&&x!==false));
+function boot(){db=load();const out=document.getElementById('out');out.replaceChildren();
+ if(adminOk){out.append(el('button',{class:'link',onclick:()=>{adminOk=false;boot()}},'Log out'));return dash()}
+ gate(!db.admin)}
+function gate(first){
+ const err=el('p',{class:'err',role:'alert'});
+ const f=el('form',{onsubmit:async e=>{e.preventDefault();const p=f.password.value;
+  if(first){if(p.length<6){err.textContent='Use at least 6 characters.';return}mut(()=>{db.admin={pw:0}});const h=await hashPw(p);mut(()=>{db.admin={pw:h}})}
+  else if(db.admin.pw!==await hashPw(p)){err.textContent='Wrong password.';return}
+  adminOk=true;boot()}},
+  el('label',{},first?'Choose an admin password':'Admin password',el('input',{name:'password',type:'password',required:'',autocomplete:first?'new-password':'current-password'})),err,el('button',{class:'primary'},first?'Set password':'Log in'));
+ show(el('h2',{},first?'First time setup':'Admin login'),el('div',{class:'card'},f),first?el('p',{},'The first password you set here protects this admin page on this device.'):null)}
+function dash(){
+ db=load();const act=(l,c,fn)=>el('button',{class:c,onclick:async()=>{await fn();dash()}},l);
+ const teachers=db.users.filter(u=>u.role==='teacher').length,students=db.users.length-teachers,marks=db.sheets.reduce((n,s)=>n+s.rows.reduce((m,r)=>m+Object.keys(r.marks).length,0),0);
+ const imp=el('input',{type:'file',accept:'application/json',onchange:async e=>{try{const j=JSON.parse(await e.target.files[0].text());if(!Array.isArray(j.users)||!Array.isArray(j.sheets))throw 0;if(confirm('Replace all current data with this backup?')){store.set(KEY,JSON.stringify(j));dash()}}catch{alert('That file is not a valid backup.')}}});
+ show(el('h2',{},'Overview'),
+  el('div',{class:'stats'},[['Teachers',teachers],['Students',students],['Tables',db.sheets.length],['Marks recorded',marks]].map(([l,n])=>el('div',{class:'stat'},el('b',{},n),l))),
+  el('h2',{},'People'),el('div',{class:'card'},db.users.length?el('table',{},el('tr',{},['Name','Username','Role',''].map(h=>el('th',{},h))),db.users.map(u=>el('tr',{},el('td',{},u.name),el('td',{},u.username),el('td',{},u.role),el('td',{},
+   act('Reset password','',async()=>{const p=prompt(`New password for ${u.name} (6+ characters)`);if(p&&p.length>=6){const h=await hashUser(u.username,p);mut(()=>{db.users.find(x=>x.id===u.id).pw=h})}else if(p)alert('Too short.')}),' ',
+   act('Delete','danger',async()=>{if(confirm(`Delete ${u.name}${u.role==='teacher'?' and all their tables':''}?`))mut(()=>{db.users=db.users.filter(x=>x.id!==u.id);db.sheets=db.sheets.filter(s=>s.teacherId!==u.id)})}))))):'No accounts yet.'),
+  el('h2',{},'Attendance tables'),el('div',{class:'card'},db.sheets.length?el('table',{},el('tr',{},['Course','Class room','Teacher','Week of','Students',''].map(h=>el('th',{},h))),db.sheets.map(s=>el('tr',{},el('td',{},s.course),el('td',{},s.classroom),el('td',{},s.teacher),el('td',{},s.week),el('td',{},s.rows.filter(r=>r.name.trim()).length),
+   el('td',{},act('Delete','danger',async()=>{if(confirm('Delete this table?'))mut(()=>{db.sheets=db.sheets.filter(x=>x.id!==s.id)})}))))):'No tables yet.'),
+  el('h2',{},'Backup'),el('div',{class:'card'},el('p',{},'Data lives in this browser. Download a backup to move it to another device.'),el('div',{class:'row'},
+   el('button',{class:'primary',onclick:()=>{const a=el('a',{href:URL.createObjectURL(new Blob([JSON.stringify(load(),null,2)],{type:'application/json'})),download:`attendance-backup-${new Date().toLocaleDateString('en-CA')}.json`});document.body.append(a);a.click();a.remove()}},'Download backup'),
+   el('label',{style:'display:flex;gap:8px;align-items:center'},'Restore from file',imp))))}
+boot();
+</script>
+</body>
+</html>
